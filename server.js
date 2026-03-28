@@ -4,64 +4,43 @@ const axios = require("axios");
 const app = express();
 const PORT = process.env.PORT || 3000;
 
-// ===== CONFIG =====
-const BASE_API = "http://36.50.55.230:5916/bcr/table";
-const CACHE_TTL = 5000; // cache 5 giây
-const MAX_RETRY = 3;
+// API gốc chỉ bàn 1
+const API_URL = "http://36.50.55.230:5916/bcr/table/1";
+
+// config
 const TIMEOUT = 5000;
+const CACHE_TTL = 5000; // 5 giây
 
-// ===== CACHE =====
-const cache = new Map();
+// cache
+let cacheData = null;
+let cacheExpire = 0;
 
-// ===== FUNCTION FETCH RETRY =====
-async function fetchWithRetry(url, retries = MAX_RETRY) {
-    for (let i = 0; i < retries; i++) {
+// fetch retry
+async function fetchData(retry = 3) {
+    for (let i = 0; i < retry; i++) {
         try {
-            const res = await axios.get(url, { timeout: TIMEOUT });
+            const res = await axios.get(API_URL, { timeout: TIMEOUT });
             return res.data;
         } catch (err) {
-            if (i === retries - 1) throw err;
-            console.log(`Retry ${i + 1}: ${url}`);
+            if (i === retry - 1) throw err;
+            console.log(`Retry ${i + 1}...`);
         }
     }
 }
 
-// ===== GET CACHE =====
-function getCache(key) {
-    const data = cache.get(key);
-    if (!data) return null;
-
-    if (Date.now() > data.expire) {
-        cache.delete(key);
-        return null;
-    }
-
-    return data.value;
-}
-
-// ===== SET CACHE =====
-function setCache(key, value) {
-    cache.set(key, {
-        value,
-        expire: Date.now() + CACHE_TTL
-    });
-}
-
-// ===== ROUTE SINGLE TABLE =====
-app.get("/bcr/table/:id", async (req, res) => {
-    const { id } = req.params;
-    const cacheKey = `table_${id}`;
-
+// route API của bạn
+app.get("/bcr/table/1", async (req, res) => {
     try {
-        // Check cache
-        const cached = getCache(cacheKey);
-        if (cached) {
-            return res.json(cached);
+        // dùng cache nếu còn hạn
+        if (cacheData && Date.now() < cacheExpire) {
+            return res.json(cacheData);
         }
 
-        const data = await fetchWithRetry(`${BASE_API}/${id}`);
+        const data = await fetchData();
 
-        setCache(cacheKey, data);
+        // lưu cache
+        cacheData = data;
+        cacheExpire = Date.now() + CACHE_TTL;
 
         return res.json(data);
 
@@ -70,53 +49,18 @@ app.get("/bcr/table/:id", async (req, res) => {
 
         return res.status(500).json({
             status: false,
-            message: "API gốc lỗi",
+            message: "Không lấy được dữ liệu API gốc",
             error: error.message
         });
     }
 });
 
-// ===== ROUTE MULTI TABLE =====
-app.get("/bcr/all", async (req, res) => {
-    const tables = [1, 2, 3, 4, 5, 6]; // chỉnh tùy bạn
-
-    try {
-        const results = await Promise.all(
-            tables.map(async (id) => {
-                const cacheKey = `table_${id}`;
-                const cached = getCache(cacheKey);
-
-                if (cached) return cached;
-
-                const data = await fetchWithRetry(`${BASE_API}/${id}`);
-                setCache(cacheKey, data);
-
-                return data;
-            })
-        );
-
-        return res.json({
-            status: true,
-            data: results
-        });
-
-    } catch (error) {
-        console.error("ALL ERROR:", error.message);
-
-        return res.status(500).json({
-            status: false,
-            message: "Lỗi khi lấy nhiều bàn",
-            error: error.message
-        });
-    }
-});
-
-// ===== HEALTH CHECK =====
+// test
 app.get("/", (req, res) => {
-    res.send("🚀 BCR API Server đang chạy!");
+    res.send("🚀 API bàn 1 đang chạy!");
 });
 
-// ===== START =====
+// start
 app.listen(PORT, () => {
-    console.log(`✅ Server chạy tại port ${PORT}`);
+    console.log(`Server chạy port ${PORT}`);
 });
