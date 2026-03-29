@@ -5,7 +5,7 @@ const app = express();
 const PORT = process.env.PORT || 3000;
 
 // API gốc chỉ bàn 1
-const API_URL = "http://36.50.55.230:5916/bcr/table/1";
+const API_URL = "http://36.50.55.230:5916/bcr/table/199";
 
 // config
 const TIMEOUT = 5000;
